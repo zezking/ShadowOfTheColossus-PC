@@ -315,33 +315,6 @@ void WriteSetting(std::string& text, const std::string& key, const std::string& 
     text.insert(last + 1, std::string(empty ? "" : ",") + "\n  \"" + key + "\": " + json_value);
 }
 
-// sotc: keys the menu changed since the game started go to a one-place overrides file beside the
-// launcher's settings. sotc.py applies it on every start (plain re-runs keep the menu's choices:
-// an options menu remembers); the launcher's Play clears the file, its own fresh choices being
-// the newer intent from there. The restart (runtime_restart: run.sh, or BB_RESTART_COMMAND on
-// Windows) relaunches through sotc.py without the launcher, which is what usually turns these
-// settings into environment variables.
-void SaveMenuOverride(const char* key, const std::string& json_value) {
-    const auto settings_path = LauncherSettingsPath();
-    if (settings_path.empty()) {
-        return;
-    }
-    const auto path = settings_path.parent_path() / "sotc_menu_overrides.json";
-    std::string text;
-    {
-        std::ifstream in(path, std::ios::binary);
-        if (in) {
-            text = {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-        }
-    }
-    if (text.find('{') == std::string::npos) {
-        text = "{}";
-    }
-    WriteSetting(text, key, json_value);
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    out << text;
-}
-
 void SaveLauncherSetting(const char* key, const std::string& json_value) {
     std::scoped_lock lock{settings_mutex};
     SnapshotStartLocked();
@@ -362,9 +335,6 @@ void SaveLauncherSetting(const char* key, const std::string& json_value) {
     }
     std::ofstream out(LauncherSettingsPath(), std::ios::binary | std::ios::trunc);
     out << text;
-    if (RawFrom(start_settings, key) != json_value) { // a choice the game did not start with
-        SaveMenuOverride(key, json_value);
-    }
 }
 
 // sotc: SOTC_LOD_POOL_LOW at start (8 when unset): the page pool switch of texture level "High".

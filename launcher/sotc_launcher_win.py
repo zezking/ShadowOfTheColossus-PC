@@ -12,7 +12,6 @@ game without the window (`--play`), sotc.py (`--run`) and the preparation script
 so a packaged port needs no Python installation. The Linux AppImage carries its own Python with
 Tk (packaging/linux/build_appimage.sh) and starts this script.
 """
-import contextlib
 import ctypes
 import json
 import os
@@ -1023,12 +1022,9 @@ def game_environment(s):
         env['SOTC_AUDIO_LFE'] = '0'
     if str(s.get('audio_device') or '').strip():
         env['SOTC_AUDIO_DEVICE'] = str(s['audio_device']).strip()
-    # The in-game menu's quick settings are written back here (bbport_overlay.cpp).
+    # The in-game menu's quick settings are written back here (bbport_overlay.cpp); sotc.py
+    # applies the saved choices on every start without the launcher (sotc_launcher docs).
     env['SOTC_LAUNCHER_SETTINGS'] = str(CONFIG_FILE)
-    # sotc: the menu's saved overrides (sotc.py keeps applying them on plain starts, so the
-    # options are remembered); a Play from here has its own fresh choices, so they are cleared.
-    with contextlib.suppress(OSError):
-        (CONFIG_FILE.parent / 'sotc_menu_overrides.json').unlink()
     env['SOTC_SHADOW_REUSE'] = str(s.get('shadow_reuse') or '0')
     env['SOTC_OUTPUT_RES'] = s.get('output_res') or '1920x1080'
     # The PS4 Pro path keeps its 16:9 sizes: a wider screen (21:9, 32:9) wins over it (#142).

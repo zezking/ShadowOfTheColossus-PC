@@ -43,6 +43,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import NoReturn
 
 PORT = Path(__file__).resolve().parent
 # Writable data (sotc.ini, out/, user/): the port's folder unless SOTC_DATA_DIR names another
@@ -52,7 +53,7 @@ SCRIPTS = PORT / 'scripts'
 SYS_MODULES = ('libSceUlt.sprx', 'libSceNgs2.sprx')
 
 
-def fail(message):
+def fail(message) -> NoReturn:
     print(message, file=sys.stderr)
     sys.exit(1)
 
@@ -67,13 +68,27 @@ def load_ini():
                 os.environ.setdefault(name.strip(), value.strip())
 
 
-# sotc: the in-game menu's changed settings (bbport_overlay.cpp writes sotc_menu_overrides.json
-# beside the launcher's settings for each key that differs from the value the game started with).
-# Applied on every start, so plain re-runs keep the menu's choices (an options menu remembers);
-# the file stays until the launcher's Play clears it: from there the launcher's own choices are
-# the newer intent. The restart (runtime_restart: run.sh here, the recorded command on Windows) relaunches through this script without the launcher, which is what usually
-# turns these settings into environment variables. The launcher may also delete the file at Play:
-# its own choices then win, and settings.json already carries the menu's values for it.
+# sotc: the saved launcher settings (user/launcher_settings.json — written by the launcher GUI
+# and by the in-game menu) are the source of truth on a start without the launcher (punktfunk,
+# sotc.sh): every key customized away from the launcher's default is applied to the environment,
+# the same selection the launcher itself makes at Play. Keys left at their default stay with the
+# environment/sotc.ini (so sotc.sh's fps60 export still works until the frame rate is changed in
+# the menu or launcher). The restart (runtime_restart: run.sh here, the recorded command on
+# Windows) relaunches through this script and gets the same treatment.
+
+LAUNCHER_DEFAULTS = {
+    'af16': True, 'hdr': False, 'fps_mode': '30', 'fps_dynamic': True,
+    'output_res': '1920x1080', 'upscaler': 'fsr1', 'dlss_mode': 'quality', 'dlss_sharpen': '0',
+    'sharpness': '250', 'neo': False, 'fullscreen': False, 'present_mode': 'Mailbox',
+    'language': '', 'textures': 'high', 'vram_use': 'normal',
+    'grass_shadows': '2', 'grass_distance': '1', 'grass_height': '1', 'weed_distance': '1',
+    'weed_height': '1', 'grass_fade': '1', 'grass_detail': '1',
+    'button_icons': 'ps', 'show_fps': False, 'audio_channels': 'auto', 'audio_lfe': True,
+    'sound_firmware': False, 'sys_modules': '', 'debug_menu': False, 'debug_watch': False,
+    'dlss_compare': False, 'skip_logos': True, 'skip_film': False, 'fx_vignette': True,
+    'fx_fog': True, 'fx_ssao': True, 'fx_motionblur': False,
+}
+
 
 def _is_wide(size):
     """True for a WxH wider than 16:9 by more than 2% (the launcher's is_wide)."""
@@ -116,16 +131,18 @@ def _dlss_render(output, mode):
     return f'{w * rh // h}x{rh}' if h else str(output)
 
 
-def apply_menu_overrides():
+def apply_saved_settings():
     settings_path = os.environ.get('SOTC_LAUNCHER_SETTINGS') or str(DATA / 'user' / 'launcher_settings.json')
-    path = Path(settings_path).parent / 'sotc_menu_overrides.json'
     try:
-        with open(path, encoding='utf-8') as f:
+        with open(settings_path, encoding='utf-8') as f:
             o = json.load(f)
     except (OSError, ValueError):
         return
     if not isinstance(o, dict):
-        return  # the file stays: it is applied again on the next start (settings are remembered)
+        return
+
+    def customized(key):
+        return key in o and o[key] != LAUNCHER_DEFAULTS.get(key)
 
     def text(key, default=''):
         value = o.get(key)
@@ -147,7 +164,7 @@ def apply_menu_overrides():
 
     # Frame rate and the mode flags that ride SOTC_MODES. Incremental on purpose: whatever else
     # the inherited line carries (sotc.sh's fps60, the launcher's grassbuf) stays.
-    if 'fps_mode' in o:
+    if customized('fps_mode'):
         fps = text('fps_mode', '30')
         set_mode(fps != '30', 'fps60game')
         if fps == '30':
@@ -157,27 +174,27 @@ def apply_menu_overrides():
         else:
             env['SOTC_FPS_CAP'] = 'off'
             env['SOTC_FPS_LIMIT'] = '60' if fps == '60' else '0'
-    if 'af16' in o:
+    if customized('af16'):
         set_mode(on('af16'), 'af16')
-    if 'hdr' in o:
+    if customized('hdr'):
         set_mode(on('hdr'), 'hdr')
-    if any(key in o for key in ('fps_mode', 'af16', 'hdr')):
+    if any(customized(key) for key in ('fps_mode', 'af16', 'hdr')):
         env['SOTC_MODES'] = ','.join(modes)
 
     # Output size and PS4 Pro (off when the size is wider than 16:9), then the render size: only
     # the cases the launcher writes it for (DLSS/FSR 4, or a grid size in PS4 mode; otherwise it
     # is not set and the game renders at the output, so pop a stale derived one).
-    output = text('output_res') or None
+    output = text('output_res') if customized('output_res') else None
     if output:
         env['SOTC_OUTPUT_RES'] = output
-    if 'neo' in o or output:
-        neo = on('neo') if 'neo' in o else env.get('SOTC_NEO') == '1'
+    if customized('neo') or output:
+        neo = on('neo') if customized('neo') else env.get('SOTC_NEO') == '1'
         if output and _is_wide(output):
             neo = False
         env['SOTC_NEO'] = '1' if neo else '0'
-    if output or 'upscaler' in o or 'dlss_mode' in o:
+    if output or customized('upscaler') or customized('dlss_mode'):
         up = text('upscaler', 'fsr1')
-        if 'upscaler' in o:
+        if customized('upscaler'):
             env['BB_FSR1'] = '1' if up in ('fsr1', 'dlss', 'fsr4') else '0'
             if up in ('dlss', 'fsr4'):
                 env['SOTC_UPSCALER'] = up
@@ -193,7 +210,7 @@ def apply_menu_overrides():
                 env.pop('SOTC_RENDER_RES', None)
         else:
             env.pop('SOTC_RENDER_RES', None)
-    if 'dlss_sharpen' in o:
+    if customized('dlss_sharpen'):
         if text('upscaler', 'fsr1') in ('dlss', 'fsr4'):
             env['SOTC_DLSS_SHARPEN'] = text('dlss_sharpen', '0')
         else:
@@ -201,7 +218,7 @@ def apply_menu_overrides():
 
     # Textures: the fine mips switch, their level, and (Maximum) the sampled banks' linger. The
     # launcher's light-card level is kept when the inherited level matches that formula.
-    if 'textures' in o:
+    if customized('textures'):
         textures = text('textures', 'high')
         if textures == 'off':
             for name in ('SOTC_LOD_LINGER', 'SOTC_LOD_FEEDBACK', 'SOTC_LOD_LEVEL'):
@@ -211,13 +228,13 @@ def apply_menu_overrides():
             env['SOTC_LOD_FEEDBACK'] = '1'
             light = '1' if textures == 'max' else '2'
             env['SOTC_LOD_LEVEL'] = light if env.get('SOTC_LOD_LEVEL') == light else ('0' if textures == 'max' else '1')
-    if 'vram_use' in o:
+    if customized('vram_use'):
         gc, evict = {'low': ('50', '1024'), 'normal': ('60', '1536'),
                      'high': ('75', '4096'), 'max': ('85', '0')}[text('vram_use', 'normal')]
         env['SOTC_VRAM_GC_PERCENT'] = gc
         env['SOTC_ARENA_EVICT_MB'] = evict
     grass_keys = ('grass_distance', 'grass_height', 'weed_distance', 'weed_height', 'grass_detail')
-    if any(key in o for key in grass_keys):
+    if any(customized(key) for key in grass_keys):
         env['SOTC_GRASS'] = ' '.join(text(key, '1') for key in grass_keys)
 
     # Engine cvars: added or removed from the inherited SOTC_CVARS (extra cvars of the launch and
@@ -237,25 +254,25 @@ def apply_menu_overrides():
         tokens = [t for t in tokens if t.split('=', 1)[0] not in names]
 
     for key, offs in cvar_off.items():
-        if key in o:
+        if customized(key):
             drop(*(name.split('=')[0] for name in offs))
             if not on(key):
                 tokens.extend(offs)
             touched_cvars = True
     for key, on_tokens in cvar_on.items():
-        if key in o:
+        if customized(key):
             drop(*(token.split('=')[0] for token in on_tokens))
             if on(key):
                 tokens.extend(on_tokens)
             touched_cvars = True
-    if 'grass_shadows' in o:
+    if customized('grass_shadows'):
         drop(*cascade_names)
         shadows = text('grass_shadows', '2')
         if shadows in ('3', '4'):
             tokens += [f'r_virtualGeometryNumShadowCascades{suffix}={shadows}'
                        for suffix in ('', '_BasePS4', '_Perf', '_Cinematic')]
         touched_cvars = True
-    if 'grass_fade' in o:
+    if customized('grass_fade'):
         drop('r_virtualGeometryFadeMultiplier')
         fade = text('grass_fade', '1')
         if fade in ('0.5', '0.75', '2', '3'):
@@ -268,17 +285,17 @@ def apply_menu_overrides():
             env.pop('SOTC_CVARS', None)
 
     # Simple one-to-one keys.
-    if 'fullscreen' in o:
+    if customized('fullscreen'):
         env['BB_FULLSCREEN'] = '1' if on('fullscreen') else '0'
-    if 'present_mode' in o:
+    if customized('present_mode'):
         env['BB_PRESENT_MODE'] = text('present_mode')
-    if 'language' in o:
+    if customized('language'):
         language = text('language')
         if language:
             env['BB_LANGUAGE'] = language
         else:
             env.pop('BB_LANGUAGE', None)
-    if 'sharpness' in o:
+    if customized('sharpness'):
         sharpness = text('sharpness', '250')
         if sharpness == 'off':
             env['BB_RCAS'] = '0'
@@ -286,31 +303,35 @@ def apply_menu_overrides():
         else:
             env['BB_RCAS'] = '1'
             env['BB_RCAS_ATTENUATION'] = sharpness
-    if 'audio_channels' in o:
+    if customized('audio_channels'):
         channels = text('audio_channels', 'auto')
         if channels in ('2', '6', '8'):
             env['SOTC_AUDIO_CHANNELS'] = channels
         else:
             env.pop('SOTC_AUDIO_CHANNELS', None)
-    if 'audio_lfe' in o:
+    if customized('audio_lfe'):
         if not on('audio_lfe'):
             env['SOTC_AUDIO_LFE'] = '0'
         else:
             env.pop('SOTC_AUDIO_LFE', None)
+    if customized('show_fps'):
+        env['SOTC_FPS'] = '1'
+    else:
+        env.pop('SOTC_FPS', None)
     for key, name in (('debug_menu', 'SOTC_DEBUG_MENU'), ('debug_watch', 'SOTC_POOL_WATCH'),
                       ('dlss_compare', 'SOTC_DLSS_COMPARE')):
-        if key in o:
+        if customized(key):
             if on(key):
                 env[name] = '1'
             else:
                 env.pop(name, None)
-    if 'sound_firmware' in o:
+    if customized('sound_firmware'):
         sys_modules = text('sys_modules')
         if on('sound_firmware') and sys_modules:
             env['SOTC_SYS_MODULES'] = sys_modules
         else:
             env['SOTC_SYS_MODULES'] = ''  # empty, not unset: beats a SOTC_SYS_MODULES line of sotc.ini
-    if 'button_icons' in o:
+    if customized('button_icons'):
         glyphs = PORT / 'glyphs' / 'xbox'
         if text('button_icons') == 'xbox' and glyphs.is_dir():
             env['SOTC_TEX_REPLACE'] = str(glyphs)
@@ -389,7 +410,7 @@ def merged_source(game, update, out):
 
 def main():
     load_ini()
-    apply_menu_overrides()
+    apply_saved_settings()
     env = os.environ
     DATA.mkdir(parents=True, exist_ok=True)
     os.chdir(DATA)
@@ -496,7 +517,7 @@ def main():
     env.setdefault('BB_CONFIG', str(DATA / 'sotc.ini'))
     # sotc: the in-game menu's settings store (bbport_overlay.cpp reads and writes it). The launcher
     # sets this itself; a CLI start (sotc.sh) gets the same file the launcher uses, so menu changes
-    # persist without it (and apply_menu_overrides finds the one-shot overrides beside it).
+    # persist without it (and apply_saved_settings reads the saved choices from it on every start).
     env.setdefault('SOTC_LAUNCHER_SETTINGS', str(DATA / 'user' / 'launcher_settings.json'))
     command = [str(probe), str(out / 'boot-linked.bin'), '--content-profile', str(out / 'content.bin'),
                '--sotc-cpu', str(out / 'sotc-cpu.bin'), '--patches', str(out / 'patches.bin'),
@@ -511,15 +532,21 @@ def main():
     # captures the frame (SOTC_RDOC_SUBMITS submissions).
     if env.get('SOTC_WRAP'):
         import json
-        command = json.loads(env['SOTC_WRAP']) + command
+        try:
+            command = json.loads(env['SOTC_WRAP']) + command
+        except ValueError as error:
+            fail(f'SOTC_WRAP is not a JSON list: {error}')
     # In a console the session also goes to user/last_run.log (as the launcher does; the launcher
     # reads this script's output into its own log, so a pipe means it is not written here).
     if not sys.stdout.isatty():
         def play():
-            return subprocess.run(command, stdin=subprocess.DEVNULL, creationflags=no_console()).returncode
+            try:
+                return subprocess.run(command, stdin=subprocess.DEVNULL, creationflags=no_console()).returncode
+            except OSError as error:
+                fail(f'Could not start {command[0]}: {error}')
         return with_range_retries(env, play)
     with open_session_log(user) as log:
-        def play():
+        def play_logged():
             game = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT)
             assert game.stdout is not None  # stdout=PIPE above: the session log always has it
@@ -532,7 +559,7 @@ def main():
             finally:
                 code = game.wait()
             return code
-        code = with_range_retries(env, play)
+        code = with_range_retries(env, play_logged)
     keep_crash_log(user, code)
     return code
 
@@ -570,7 +597,10 @@ def open_session_log(user):
         if older.is_file():
             with contextlib.suppress(OSError):
                 os.replace(older, user / f'last_run.{i}.log')
-    return open(user / 'last_run.log', 'wb', buffering=0)
+    try:
+        return open(user / 'last_run.log', 'wb', buffering=0)
+    except OSError as error:
+        fail(f'Cannot write the session log to {user / "last_run.log"}: {error}')
 
 
 def keep_crash_log(user, code):

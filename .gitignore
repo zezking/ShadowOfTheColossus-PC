@@ -24,3 +24,6 @@ patches.json
 !launcher/sotc.png
 out/
 sotc.ini
+
+# the controller glyph replacement pack (SOTC_TEX_REPLACE): an asset, not source
+glyphs/
