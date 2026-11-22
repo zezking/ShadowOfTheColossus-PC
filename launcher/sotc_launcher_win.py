@@ -1024,6 +1024,10 @@ def game_environment(s):
         env['SOTC_AUDIO_DEVICE'] = str(s['audio_device']).strip()
     # The in-game menu's quick settings are written back here (bbport_overlay.cpp).
     env['SOTC_LAUNCHER_SETTINGS'] = str(CONFIG_FILE)
+    try:  # sotc: the menu's one-shot overrides (sotc.py applies and deletes them); a Play from
+        (CONFIG_FILE.parent / 'sotc_menu_overrides.json').unlink()  # here has its own fresh choices
+    except OSError:
+        pass
     env['SOTC_SHADOW_REUSE'] = str(s.get('shadow_reuse') or '0')
     env['SOTC_OUTPUT_RES'] = s.get('output_res') or '1920x1080'
     # The PS4 Pro path keeps its 16:9 sizes: a wider screen (21:9, 32:9) wins over it (#142).
