@@ -348,7 +348,9 @@ void SaveLauncherSetting(const char* key, const std::string& json_value) {
     setting_cache[key] = json_value;
     std::string text = ReadLauncherSettings();
     if (text.empty()) {
-        return;
+        // sotc: a start without the launcher (punktfunk, sotc.sh) has no store yet: create one,
+        // or every menu change would be dropped and the choices never remembered.
+        text = "{}";
     }
     WriteSetting(text, key, json_value);
     if (PlayModeKey(key)) {
