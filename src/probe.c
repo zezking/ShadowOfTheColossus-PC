@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <errno.h>
 #include <string.h>
 #include <inttypes.h>
 #include <cpuid.h>
@@ -2106,10 +2107,20 @@ void runtime_restart(void) {
             }
         }
     }
+    /* sotc: the relaunch's console is the seat's tty (punktfunk), invisible to the player: the
+     * attempt, the whole relaunched chain's output and any exec failure land in
+     * user/restart.log instead (fd 1/2 are dup'd to it and survive the exec). */
+    FILE *restart_log = fopen("user/restart.log", "a");
+    if (restart_log) {
+        fprintf(restart_log, "restart: script=%s\n", script);
+        fflush(restart_log);
+        dup2(fileno(restart_log), STDOUT_FILENO);
+        dup2(fileno(restart_log), STDERR_FILENO);
+    }
     puts("Runtime: restarting through run.sh");
     syscall(SYS_close_range, 3u, ~0u, 0u);
     execlp("bash", "bash", script, (char *)NULL);
-    perror("runtime_restart: exec");
+    dprintf(STDERR_FILENO, "runtime_restart: exec failed: %s\n", strerror(errno));
     _exit(1);
 #endif
 }
