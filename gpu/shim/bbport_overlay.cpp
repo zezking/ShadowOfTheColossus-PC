@@ -72,6 +72,7 @@ extern "C" const unsigned char bb_font_ttf[];
 extern "C" const unsigned char bb_font_ttf_end[];
 
 extern "C" void runtime_restart(void); // bb-probe (probe.c)
+extern "C" int runtime_savedata_mounted(void); // src/runtime_savedata.c: a save dir is mounted for writing
 
 namespace BbOverlay {
 
@@ -81,6 +82,8 @@ std::mutex imgui_mutex; // the ImGui context: window thread (input) and present 
 bool initialized = false;
 std::atomic<bool> menu_open{false};
 bool l3_down = false, r3_down = false;
+bool quit_armed = false; // sotc: Quit game wants a second activation
+bool restart_armed = false; // sotc: Restart game wants a second activation
 bool dirty = false; // settings changed while open: saved on close
 // The game's text dialog (SetTextEntry), guarded by imgui_mutex.
 bool text_entry_active = false;
@@ -138,6 +141,10 @@ void SetOpen(bool value) {
     SotcEvent::Log("KEY", "%s", value ? SotcUi::T("Menu do jogo aberto", "In-game menu opened")
                                       : SotcUi::T("Menu do jogo fechado", "In-game menu closed"));
     ImGui::GetIO().MouseDrawCursor = value;
+    if (value) {
+        quit_armed = false;   // sotc: each opening asks for the second activation again
+        restart_armed = false;
+    }
     if (!value && dirty) {
         dirty = false;
         BbSettings::Save();
@@ -1095,6 +1102,60 @@ void BuildItems() {
                        {"5", L("Italiano", "Italian")},
                        {"0", L("Japonês", "Japanese")}}),
                "\"\"");
+    // sotc: quit from the menu itself, the same close the window's X does (a save being written
+    // waits, the shader cache is written before leaving). The second activation is so a slip
+    // doesn't end the session; arming resets when the menu opens again. English only (user
+    // request): plain strings, not L(pt,en).
+    MenuItem& quit = AddLive(kTabGame, "Quit game",
+                             "Closes the game the same way Alt+F4 does: waits for the save to finish and writes the shader cache before leaving.",
+                             {{"Run", "0"}}, [] { return -1; },
+                             [](int) {
+                                 if (!quit_armed) {
+                                     quit_armed = true;
+                                     toast_text = "Activate again to quit";
+                                     toast_until_ms.store(NowMs() + 3000, std::memory_order_relaxed);
+                                     return;
+                                 }
+                                 SDL_Event ev{};
+                                 ev.type = SDL_EVENT_QUIT; // the window thread does the clean shutdown
+                                 SDL_PushEvent(&ev);
+                                 SetOpen(false);
+                             });
+    quit.action = true;
+    // sotc: restart the game from the menu itself, for the ◆ options that are read at start.
+    // The same save guard as the quit (a save being written finishes first), then probe.c's
+    // runtime_restart: on Linux it execs run.sh (same output handles, the launcher keeps
+    // reading), on Windows it starts BB_RESTART_COMMAND again (run.py). Hidden when the
+    // restart command isn't available (a launcher-started game on Windows). English only:
+    // plain strings, not L(pt,en).
+    MenuItem& restart = AddLive(kTabGame, "Restart game",
+                                "Closes and opens the game again: a save being written waits to finish, and the ◆ options (read at start) take effect.",
+                                {{"Run", "0"}}, [] { return -1; },
+                                [](int) {
+                                    if (!restart_armed) {
+                                        restart_armed = true;
+                                        toast_text = "Activate again to restart";
+                                        toast_until_ms.store(NowMs() + 3000, std::memory_order_relaxed);
+                                        return;
+                                    }
+                                    toast_text = "Restarting the game...";
+                                    toast_until_ms.store(NowMs() + 5000, std::memory_order_relaxed);
+                                    SetOpen(false);
+                                    for (int i = 0; i < 100 && runtime_savedata_mounted() > 0; ++i) {
+                                        SDL_Delay(50); // the save being written finishes first (same guard as the quit)
+                                    }
+                                    runtime_restart(); // execs run.sh (Windows: BB_RESTART_COMMAND); does not return
+                                });
+    restart.shown = [] {
+#ifdef _WIN32
+        const char* command = std::getenv("BB_RESTART_COMMAND");
+        return command && *command;
+#else
+        std::error_code ec;
+        return std::filesystem::exists("run.sh", ec);
+#endif
+    };
+    restart.action = true;
     // ---- Debug: the launcher's Debug page (test tools read at start) and the F5 / F9 actions.
     AddRestart(kTabDebug, "debug_menu", L("Menu de debug do jogo", "The game's debug menu"),
                L("O menu de testes da Bluepoint (F6 ou Start+Select no jogo): carregador de áreas, câmera livre, estatísticas. O jogo pode ficar menos estável: desligue para jogar normalmente.",
