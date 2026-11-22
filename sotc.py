@@ -69,8 +69,9 @@ def load_ini():
 
 # sotc: the in-game menu's changed settings (bbport_overlay.cpp writes sotc_menu_overrides.json
 # beside the launcher's settings for each key that differs from the value the game started with).
-# Applied once, then the file is deleted: the restart (runtime_restart: run.sh here, the recorded
-# command on Windows) relaunches through this script without the launcher, which is what usually
+# Applied on every start, so plain re-runs keep the menu's choices (an options menu remembers);
+# the file stays until the launcher's Play clears it: from there the launcher's own choices are
+# the newer intent. The restart (runtime_restart: run.sh here, the recorded command on Windows) relaunches through this script without the launcher, which is what usually
 # turns these settings into environment variables. The launcher may also delete the file at Play:
 # its own choices then win, and settings.json already carries the menu's values for it.
 
@@ -124,7 +125,7 @@ def apply_menu_overrides():
     except (OSError, ValueError):
         return
     if not isinstance(o, dict):
-        return
+        return  # the file stays: it is applied again on the next start (settings are remembered)
 
     def text(key, default=''):
         value = o.get(key)
@@ -315,9 +316,6 @@ def apply_menu_overrides():
             env['SOTC_TEX_REPLACE'] = str(glyphs)
         else:
             env.pop('SOTC_TEX_REPLACE', None)
-
-    with contextlib.suppress(OSError):
-        path.unlink()
 
 
 def no_console():

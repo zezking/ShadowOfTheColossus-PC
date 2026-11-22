@@ -315,10 +315,12 @@ void WriteSetting(std::string& text, const std::string& key, const std::string& 
     text.insert(last + 1, std::string(empty ? "" : ",") + "\n  \"" + key + "\": " + json_value);
 }
 
-// sotc: keys the menu changed since the game started go to a one-shot overrides file beside the
-// launcher's settings. sotc.py applies it once (and deletes it): the restart (runtime_restart:
-// run.sh, or BB_RESTART_COMMAND on Windows) relaunches through sotc.py without the launcher,
-// which is what usually turns these settings into environment variables.
+// sotc: keys the menu changed since the game started go to a one-place overrides file beside the
+// launcher's settings. sotc.py applies it on every start (plain re-runs keep the menu's choices:
+// an options menu remembers); the launcher's Play clears the file, its own fresh choices being
+// the newer intent from there. The restart (runtime_restart: run.sh, or BB_RESTART_COMMAND on
+// Windows) relaunches through sotc.py without the launcher, which is what usually turns these
+// settings into environment variables.
 void SaveMenuOverride(const char* key, const std::string& json_value) {
     const auto settings_path = LauncherSettingsPath();
     if (settings_path.empty()) {

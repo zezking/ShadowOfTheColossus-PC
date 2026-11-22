@@ -2084,9 +2084,31 @@ void runtime_restart(void) {
     /* The new launch waits for this process's GPU device to go away (run.py --after). */
     TerminateProcess(GetCurrentProcess(),0);
 #else
+    /* sotc: run.sh lives in the port folder, not necessarily in the cwd (sotc.py changes to the
+     * data folder when SOTC_DATA_DIR is set, e.g. the AppImage; then the old exec failed and the
+     * game just exited). It is looked up from this binary's own location: out/../run.sh.
+     * BB_PREBUILT is set when missing: the game is running, so out/ is built, and a restart must
+     * not fall into run.sh's build path. */
+    char script[4224] = "run.sh";
+    char port[4096];
+    ssize_t length = readlink("/proc/self/exe", port, sizeof(port) - 1);
+    if (length > 0) {
+        port[length] = '\0';
+        char *slash = strrchr(port, '/');
+        if (slash) {
+            *slash = '\0';                       /* .../out */
+            slash = strrchr(port, '/');
+        }
+        if (slash) {
+            snprintf(script, sizeof(script), "%s/run.sh", port);
+            if (!getenv("BB_PREBUILT")) {
+                setenv("BB_PREBUILT", "1", 0);
+            }
+        }
+    }
     puts("Runtime: restarting through run.sh");
     syscall(SYS_close_range, 3u, ~0u, 0u);
-    execlp("bash", "bash", "run.sh", (char *)NULL);
+    execlp("bash", "bash", script, (char *)NULL);
     perror("runtime_restart: exec");
     _exit(1);
 #endif

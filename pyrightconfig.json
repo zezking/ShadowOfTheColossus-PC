@@ -1,0 +1,14 @@
+{
+    "executionEnvironments": [
+        {
+            "root": "launcher",
+            "extraPaths": ["scripts"],
+            "pythonPlatform": "windows",
+            "reportAttributeAccessIssue": false,
+            "reportOptionalMemberAccess": false,
+            "reportPossiblyUnboundVariable": false,
+            "reportCallIssue": false,
+            "reportArgumentType": false
+        }
+    ]
+}
