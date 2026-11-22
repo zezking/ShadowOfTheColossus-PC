@@ -2101,6 +2101,7 @@ void runtime_restart(void) {
             slash = strrchr(port, '/');
         }
         if (slash) {
+            *slash = '\0';                       /* the port folder */
             snprintf(script, sizeof(script), "%s/run.sh", port);
             if (!getenv("BB_PREBUILT")) {
                 setenv("BB_PREBUILT", "1", 0);
