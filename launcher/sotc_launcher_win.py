@@ -50,17 +50,38 @@ LEGACY_CONFIG_DIR = Path(os.environ.get('APPDATA', Path.home())) / 'sotc-launche
 LEGACY_CONFIG_FILE = LEGACY_CONFIG_DIR / 'settings.json'
 CONFIG_DIR = DATA_DIR / 'user'
 CONFIG_FILE = CONFIG_DIR / 'launcher_settings.json'
+_SETTINGS_FILE = None
+
+
+def settings_file():
+    """sotc (#467): the one settings file this copy reads and writes. Its user folder, or the shared
+    %APPDATA% file when that folder cannot be written (Program Files, OneDrive, started from inside
+    the .zip). Before, a read-only copy saved to the shared file but loaded user/launcher_settings.json
+    again, and the in-game menu wrote to the user folder: the changes looked lost at every start."""
+    global _SETTINGS_FILE
+    if _SETTINGS_FILE is None:
+        try:
+            CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+            probe = CONFIG_DIR / '.settings-write-test'
+            probe.write_text('', encoding='utf-8')
+            probe.unlink()
+            if CONFIG_FILE.exists() and not os.access(CONFIG_FILE, os.W_OK):
+                raise OSError('read-only settings file')
+            _SETTINGS_FILE = CONFIG_FILE
+        except OSError:
+            _SETTINGS_FILE = LEGACY_CONFIG_FILE
+    return _SETTINGS_FILE
 # The supported releases (title ID -> region, version) share one eboot build; scripts/ is on
 # sys.path above. The EU one (CUSA08809) is the default game folder.
 from sotc_modes import GAMES  # noqa: E402
 GAME_ID = 'CUSA08809'
 SYS_MODULES = ('libSceUlt.sprx', 'libSceNgs2.sprx')
-VERSION = '0.76.2'
+VERSION = '0.77'
 # sotc: the port version whose shader translation the cache holds (clear_shader_cache_after_update).
 # Raise it to the new VERSION in a release that changes how shaders are translated or stored
 # (shader_recompiler/, the SPIR-V emitters, vk_pipeline_serialization.cpp versions, cache_storage
 # folders); a release that does not keeps the players' caches.
-SHADER_CACHE_VERSION = '0.76.2'
+SHADER_CACHE_VERSION = '0.77'
 MAX_LOG_LINES = 6000
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 # The game process (sotc.py and the bb-probe it starts): a Windows job holds both (GameJob); on
@@ -793,7 +814,7 @@ def ini_settings():
 def load_settings():
     """Saved settings over the defaults. Older settings that turned DLSS-G on with SOTC_DLSSG=1 in
     the extra variables get the frame generation setting instead."""
-    saved = load_json(CONFIG_FILE, {})
+    saved = load_json(CONFIG_FILE, {}) if settings_file() == CONFIG_FILE else load_json(LEGACY_CONFIG_FILE, {})
     if not saved and LEGACY_CONFIG_FILE.is_file():
         # First start of this copy: the shared settings of older versions, but its own data
         # folder when the old one is another copy's user folder.
@@ -912,6 +933,18 @@ def screen_refresh_hz():
     return 60
 
 
+def dynamic_fps_step(hz):
+    """sotc: the dynamic FPS step (SOTC_FPS_DYNAMIC): the refresh rate divided by the smallest whole
+    number that brings it to 50 or less, so every frame lasts the same number of refreshes (48 at
+    144 Hz, 40 at 120 Hz, 30 at 60 Hz, 50 at 100 Hz, 37.5 at 75 Hz, 41.25 at 165 Hz). Before #454 a
+    rate that 48, 40 and 45 do not divide fell to 30, which does not divide 75, 100 or 165 Hz."""
+    hz = hz if hz and hz >= 30 else 60
+    divisor = 2
+    while hz / divisor > 50:
+        divisor += 1
+    return f'{hz / divisor:.2f}'.rstrip('0').rstrip('.')
+
+
 def game_environment(s):
     env = dict(os.environ)
     info = game_info(s['game_dir'])
@@ -953,9 +986,7 @@ def game_environment(s):
     # that cannot keep 60 lower it to a step that divides the screen's refresh (48 at 144 Hz, 40 at
     # 120/240 Hz, 30 at 60 Hz), steady instead of swinging; it tries 60 again every 10 s.
     if fps_mode == '60' and s.get('fps_dynamic', True):
-        hz = screen_refresh_hz()
-        step = 48 if hz % 48 == 0 else 40 if hz % 40 == 0 else 45 if hz % 45 == 0 else 30
-        env.setdefault('SOTC_FPS_DYNAMIC', str(step))
+        env.setdefault('SOTC_FPS_DYNAMIC', dynamic_fps_step(screen_refresh_hz()))
     env['BB_VBLANK_HZ'] = '120'
     env['BB_FULLSCREEN'] = '1' if s['fullscreen'] else '0'
     # The monitor the game window opens on (window.cpp): the centre of the chosen one, found again now
@@ -1024,7 +1055,7 @@ def game_environment(s):
         env['SOTC_AUDIO_DEVICE'] = str(s['audio_device']).strip()
     # The in-game menu's quick settings are written back here (bbport_overlay.cpp); sotc.py
     # applies the saved choices on every start without the launcher (sotc_launcher docs).
-    env['SOTC_LAUNCHER_SETTINGS'] = str(CONFIG_FILE)
+    env['SOTC_LAUNCHER_SETTINGS'] = str(settings_file())
     env['SOTC_SHADOW_REUSE'] = str(s.get('shadow_reuse') or '0')
     env['SOTC_OUTPUT_RES'] = s.get('output_res') or '1920x1080'
     # The PS4 Pro path keeps its 16:9 sizes: a wider screen (21:9, 32:9) wins over it (#142).
@@ -1261,7 +1292,7 @@ class Launcher(sotc_search.SearchMixin, sotc_pad.PadMixin):
                 root.after(500, lambda: messagebox.showerror('Shadow of the Colossus', _(
                     'A atualização falhou e a versão anterior foi mantida:\n{}',
                     'The update failed and the previous version was kept:\n{}').format(error)))
-        if self.app.get('check_updates', True) and (FROZEN or os.environ.get('SOTC_UPDATE_URL')):
+        if self.app.get('check_updates', True) and (sotc_update.can_update() or os.environ.get('SOTC_UPDATE_URL')):
             root.after(2000, lambda: self.check_updates(False))
 
     def px(self, size):
@@ -1497,8 +1528,8 @@ class Launcher(sotc_search.SearchMixin, sotc_pad.PadMixin):
         ttk.Checkbutton(side, text=_('Visão avançada', 'Expert view'), variable=self.var('expert_view'),
                         style='Bar.TCheckbutton', command=self.apply_view).pack(anchor='w', padx=22, pady=(0, 10))
         links = [(_('Registro do jogo', 'Game log'), lambda: self.show('log'))]
-        # sotc_update.py installs the Windows release: the Linux AppImage is not updated by it.
-        if IS_WINDOWS:
+        # sotc_update.py installs the Windows release, and on Linux replaces the AppImage it runs from.
+        if IS_WINDOWS or sotc_update.running_appimage():
             links.append((_('Procurar atualização', 'Check for updates'), lambda: self.check_updates(True)))
         links.append((_('Configurar de novo', 'Set up again'), self.show_setup))
         for text, command in links:
@@ -2456,10 +2487,14 @@ class Launcher(sotc_search.SearchMixin, sotc_pad.PadMixin):
         for key, var in self.vars.items():
             self.app[key] = var.get()
         text = json.dumps(self.app, indent=2, ensure_ascii=False)
+        global _SETTINGS_FILE
         try:
+            if settings_file() != CONFIG_FILE:
+                raise OSError('read-only port folder')
             CONFIG_DIR.mkdir(parents=True, exist_ok=True)
             CONFIG_FILE.write_text(text, encoding='utf-8')
         except OSError:  # a read-only port folder (Program Files): the shared settings
+            _SETTINGS_FILE = LEGACY_CONFIG_FILE
             LEGACY_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
             LEGACY_CONFIG_FILE.write_text(text, encoding='utf-8')
 
@@ -2578,8 +2613,8 @@ class Launcher(sotc_search.SearchMixin, sotc_pad.PadMixin):
                'For another PC, export the saves and import them there.'),
              [(_('Saves', 'Saves'), lambda: self.show('saves'), False)]),
         ]
-        # sotc_update.py installs the Windows release: the Linux AppImage is not updated by it.
-        if IS_WINDOWS:
+        # sotc_update.py installs the Windows release, and on Linux replaces the AppImage it runs from.
+        if IS_WINDOWS or sotc_update.running_appimage():
             topics.append((_('Atualizar o port', 'Updating the port'),
                            _('O launcher procura versões novas ao abrir. Saves, cache de shaders e sotc.ini são mantidos.',
                              'The launcher looks for new versions when it starts. Saves, shader cache and sotc.ini are kept.'),
@@ -3649,7 +3684,7 @@ class Launcher(sotc_search.SearchMixin, sotc_pad.PadMixin):
                  'skip_film', 'play_mode', 'debug_menu', 'debug_watch', 'dlss_compare')
 
     def reload_live_settings(self):
-        saved = load_json(CONFIG_FILE, {})
+        saved = load_json(settings_file(), {})
         for key in self.LIVE_KEYS:
             if key in saved and key in self.vars and saved[key] != self.vars[key].get():
                 try:
@@ -3808,7 +3843,8 @@ class Launcher(sotc_search.SearchMixin, sotc_pad.PadMixin):
 
         def work():
             try:
-                new_root, error = sotc_update.download(release, PORT_DIR / 'update', progress), None
+                new_root, error = sotc_update.download(release, sotc_update.update_dir_for(PORT_DIR),
+                                                       progress), None
             except Exception as problem:
                 new_root, error = None, problem
             self.ui_calls.put(lambda: self.finish_update(new_root, error))
@@ -3817,7 +3853,10 @@ class Launcher(sotc_search.SearchMixin, sotc_pad.PadMixin):
     def finish_update(self, new_root, error):
         if not error:
             try:
-                sotc_update.start_applier(new_root, PORT_DIR)
+                if sotc_update.running_appimage():  # Linux: the new AppImage replaces this one
+                    sotc_update.apply_appimage(new_root)
+                else:
+                    sotc_update.start_applier(new_root, PORT_DIR)
             except Exception as problem:
                 error = problem
         if error and sotc_update.is_cert_error(error):
@@ -3956,14 +3995,16 @@ def main():
                 print(f'up to date (v{VERSION}, latest {release and release["version"]})')
                 sys.exit(0)
             print(f'updating v{VERSION} -> v{release["version"]}')
-            new_root = sotc_update.download(release, PORT_DIR / 'update')
+            new_root = sotc_update.download(release, sotc_update.update_dir_for(PORT_DIR))
         except OSError as error:
             if not sotc_update.is_cert_error(error):
                 raise
             print(f'the connection to GitHub could not be verified ({error}); '
                   f'download the release manually from {sotc_update.RELEASES_PAGE}')
             sys.exit(1)
-        if FROZEN:
+        if sotc_update.running_appimage():
+            sotc_update.apply_appimage(new_root)
+        elif FROZEN:
             sotc_update.start_applier(new_root, PORT_DIR)
         sys.exit(0)
     settings = load_settings()
