@@ -25,5 +25,9 @@ patches.json
 out/
 sotc.ini
 
-# the controller glyph replacement pack (SOTC_TEX_REPLACE): an asset, not source
-glyphs/
+# the controller glyph replacement pack (SOTC_TEX_REPLACE): an asset, not source. The Xbox button
+# icons (our own art, tools/make_button_icons.py) are packaged on Linux and Windows: a negation
+# cannot re-include a file whose folder is excluded, so the folder itself is kept and the rest goes.
+glyphs/*
+!glyphs/xbox/
+!glyphs/xbox/*.png

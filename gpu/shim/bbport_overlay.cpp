@@ -321,9 +321,14 @@ void SaveLauncherSetting(const char* key, const std::string& json_value) {
     setting_cache[key] = json_value;
     std::string text = ReadLauncherSettings();
     if (text.empty()) {
-        // sotc: a start without the launcher (punktfunk, sotc.sh) has no store yet: create one,
-        // or every menu change would be dropped and the choices never remembered.
-        text = "{}";
+        // sotc (#507): no settings file yet (started by another launcher): start one, so the
+        // change is kept, instead of dropping it. A start without the launcher (punktfunk,
+        // sotc.sh) has no store yet either: create it, or every menu change would be dropped and
+        // the choices never remembered.
+        if (LauncherSettingsPath().empty()) {
+            return;
+        }
+        text = "{\n}";
     }
     WriteSetting(text, key, json_value);
     if (PlayModeKey(key)) {
@@ -699,6 +704,10 @@ void BuildItems() {
                 SaveLauncherSetting("upscaler", "\"" + std::string(keys[i]) + "\"");
             }
         };
+#ifndef _WIN32
+        // DLSS (NVIDIA Streamline) and FSR 4 (AMD's SDK) ship as Windows DLLs only (#513).
+        up.choice_ok = [](int i) { return i != 1 && i != 2; };
+#endif
         up.restart_pending = [] {
             const std::string now = LoadLauncherSetting("upscaler");
             return !now.empty() && (now == "dlss" || now == "fsr4" || UpscalerAtStartIsTemporal()) &&

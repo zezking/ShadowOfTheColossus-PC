@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.79.1 — 2026-12-03
+- 🖼️ **Retângulos cinza e brancos no céu, na poeira e nas partículas** (#488, #504): em algumas sessões (vistos em placas RTX 30 e, de vez em quando, em outras; sair e entrar de novo fazia sumir), o jogo desenhava blocos sem textura sobre o céu, a poeira e as partículas. O atalho de reaproveitamento da thread de desenho da 0.78 (DrawReplay) volta a vir desligado por padrão, e com ele desligado os retângulos sumiram para quem relatou. Custa cerca de 1 ms por quadro só nas cenas mais pesadas. `SOTC_DRAWREPLAY=1` (Avançado → Variáveis extras) religa.
+- 🐧 **Linux**: os ícones de botão de Xbox vão no AppImage (#481); as threads da placa de vídeo em núcleos próprios também no Linux (SOTC_PIN, como o #464 no Windows); só a geração de quadros FSR 3 é oferecida, sem DLSS, DLSS-G e FSR 4, que dependem de DLLs do Windows (#513). Nada muda no Windows.
+
+### English
+- 🖼️ **Grey and white rectangles over the sky, dust and particles** (#488, #504): in some sessions (seen on RTX 30 cards and now and then on others; restarting the game cleared them), untextured blocks were drawn over the sky, dust and particles. v0.78's draw-thread reuse shortcut (DrawReplay) is off by default again; with it off the rectangles went away for the reporter. It costs about 1 ms a frame, only in the heaviest scenes. `SOTC_DRAWREPLAY=1` (Advanced → Extra variables) turns it back on.
+- 🐧 **Linux**: the Xbox button icons ship in the AppImage (#481); GPU threads on their own cores on Linux too (SOTC_PIN, like #464 on Windows); only FSR 3 frame generation is offered, without DLSS, DLSS-G and FSR 4, which need Windows DLLs (#513). Nothing changes on Windows.
+
+## 0.79 — 2026-11-30
+- 🖼️ **Intel Arc A-series (A380/A580/A750/A770): modelos 3D pretos corrigidos** (#491): essas placas não têm o recurso de interpolação que o jogo usa (fragment shader barycentrics), como as GTX 10xx. A emulação por geometry shader, que só ligava no driver da NVIDIA, agora liga também no driver da Intel no Windows e no Mesa (ANV) no Linux, só quando o driver não tem o recurso. NVIDIA, AMD e Arc B-series sem mudança. `SOTC_BARYCENTRIC_GS=0` desliga, `=1` força em outro driver.
+- ⚙️ **Menu F1 salva as opções quando o jogo abre pelo RecompLauncher** (#507): aberto direto (`--play`) antes de o lançador do port ter sido aberto alguma vez, o arquivo de configurações ainda não existia e o menu F1 descartava as mudanças sem avisar. Agora o arquivo é criado ao abrir o jogo, e o F1 cria um se ainda faltar.
+- 🧰 **Mensagem clara quando a preparação não consegue gravar o `boot.bin`** (#495): o log diz para fechar o jogo se ainda estiver aberto e conferir arquivo somente leitura, OneDrive, Arquivos de Programas ou antivírus.
+- 📦 **Pacote de 149 para 95 MB**: o FFmpeg completo do MSYS2 (mais de 90 DLLs de codificadores, TLS, SVG que o jogo nunca carrega) deu lugar a um FFmpeg mínimo, e o lançador não leva mais o numpy.
+
+### English
+- 🖼️ **Intel Arc A-series (A380/A580/A750/A770): black 3D models fixed** (#491): these cards lack fragment shader barycentrics, the interpolation feature the game relies on, like GTX 10xx. The geometry-shader emulation, which only turned on with NVIDIA's driver, now also turns on with Intel's Windows driver and Mesa (ANV) on Linux, only when the driver lacks the feature. No change on NVIDIA, AMD or Arc B-series. `SOTC_BARYCENTRIC_GS=0` turns it off, `=1` forces it on another driver.
+- ⚙️ **The F1 menu keeps its changes when the game starts from RecompLauncher** (#507): started directly (`--play`) before the port's launcher had ever been opened, the settings file did not exist and F1 dropped every change silently. The file is now created when the game starts, and F1 creates one if it is still missing.
+- 🧰 **A clear message when preparing the game cannot write `boot.bin`** (#495): the log says to close the game if it is still open and to check for a read-only file, OneDrive, Program Files or the antivirus.
+- 📦 **Package from 149 to 95 MB**: MSYS2's full FFmpeg (over 90 DLLs of encoders, TLS, SVG the game never loads) is replaced by a minimal one, and the launcher no longer carries numpy.
+
+## Não lançado
+- 🧰 **Mensagem clara quando a preparação não consegue gravar o `boot.bin`** (#495): em vez de só `[Errno 13] Permission denied`, o log diz para fechar o jogo se ainda estiver aberto e conferir se o arquivo é somente leitura ou se a pasta está no OneDrive, em Arquivos de Programas ou bloqueada pelo antivírus.
+
+### English
+- 🧰 **A clear message when preparing the game cannot write `boot.bin`** (#495): instead of a bare `[Errno 13] Permission denied`, the log says to close the game if it is still open and to check for a read-only file or a port folder inside OneDrive, Program Files or one the antivirus blocks.
+
 ## 0.78 — 2026-11-25
 - ⚡ **Threads da GPU em núcleos próprios em processadores com SMT** (#464, SotC-Work): em CPUs com SMT e 6 ou mais núcleos (Ryzen 5 5600X, i5-12400F...), o draw, o processador de comandos e o gravador ficam cada um num núcleo físico só deles, longe dos workers do jogo (+6–11% no 5600X do autor). Desligado em CPUs híbridas (Intel 12ª geração e acima com núcleos E); `SOTC_PIN=0` desliga, `=1` força. Também: queda rara no alocador do jogo (`0x499cc`) evitada, e o jogo não fecha mais quando o Windows recusa criar uma thread.
 - ⚡ **Thread de desenho mais leve** (Lukto02, do fork do Lucas-blip-png): desenhos que repetem o mesmo estado não calculam mais um hash nem copiam os dados do shader a cada operação (`SOTC_DRAWREPLAY=0` volta o antigo). Junto, a revisão do reaproveitamento de descritores (`SOTC_FAST_BIND`): ele não reaproveita mais um bind quando a memória mudou durante o bind ou quando um passo auxiliar trocou os descritores. Conferido em 45 milhões de comparações sem nenhuma diferença.
