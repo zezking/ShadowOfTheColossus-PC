@@ -5,6 +5,12 @@ key list with tools/launcher_i18n_extract.py after changing texts."""
 
 TRANSLATIONS = {
     'es': {
+        "Tamanho da janela": "Tamaño de la ventana",
+        "Desligado (padrão)": "Desactivado (predeterminado)",
+        "Leve": "Ligero",
+        "Suave": "Suave",
+        "Agressivo": "Agresivo",
+        "Melhoria de imagem do port, sem IA: nitidez adaptativa e ajuste de contraste e cor, em três intensidades (Leve, Suave, Agressivo). A tecla Home troca no jogo.": "Mejora de imagen propia del port, sin IA: nitidez adaptativa y ajuste de contraste y color, en tres intensidades (Ligero, Suave, Agresivo). La tecla Inicio lo cambia en el juego.",
         "Espaço / Space": "✕",
         "1 / 3": "L1 / R1",
         "R / F": "L2 / R2",
@@ -231,6 +237,12 @@ TRANSLATIONS = {
         "O jogo está rodando.": "El juego está en ejecución.",
     },
     'zh': {
+        "Tamanho da janela": "窗口大小",
+        "Desligado (padrão)": "关闭（默认）",
+        "Leve": "轻度",
+        "Suave": "柔和",
+        "Agressivo": "强烈",
+        "Melhoria de imagem do port, sem IA: nitidez adaptativa e ajuste de contraste e cor, em três intensidades (Leve, Suave, Agressivo). A tecla Home troca no jogo.": "移植版自带的画面增强，不使用 AI：自适应锐化以及对比度和色彩调整，分三种强度（轻度、柔和、强烈）。游戏中按 Home 键切换。",
         "Espaço / Space": "✕",
         "1 / 3": "L1 / R1",
         "R / F": "L2 / R2",
@@ -457,6 +469,12 @@ TRANSLATIONS = {
         "O jogo está rodando.": "游戏正在运行。",
     },
     'ko': {
+        "Tamanho da janela": "창 크기",
+        "Desligado (padrão)": "끔 (기본값)",
+        "Leve": "가볍게",
+        "Suave": "부드럽게",
+        "Agressivo": "강하게",
+        "Melhoria de imagem do port, sem IA: nitidez adaptativa e ajuste de contraste e cor, em três intensidades (Leve, Suave, Agressivo). A tecla Home troca no jogo.": "AI 없이 포트 자체의 화질 향상: 적응형 선명화와 대비·색 보정, 세 가지 강도(가볍게, 부드럽게, 강하게). 게임 중 Home 키로 전환합니다.",
         "Espaço / Space": "✕",
         "1 / 3": "L1 / R1",
         "R / F": "L2 / R2",
@@ -683,6 +701,12 @@ TRANSLATIONS = {
         "O jogo está rodando.": "게임이 실행 중입니다.",
     },
     'ru': {
+        "Tamanho da janela": "Размер окна",
+        "Desligado (padrão)": "Выкл. (по умолчанию)",
+        "Leve": "Лёгкий",
+        "Suave": "Мягкий",
+        "Agressivo": "Агрессивный",
+        "Melhoria de imagem do port, sem IA: nitidez adaptativa e ajuste de contraste e cor, em três intensidades (Leve, Suave, Agressivo). A tecla Home troca no jogo.": "Собственное улучшение изображения порта, без ИИ: адаптивная резкость и коррекция контраста и цвета, три уровня (лёгкий, мягкий, агрессивный). Клавиша Home переключает его в игре.",
         "Espaço / Space": "✕",
         "1 / 3": "L1 / R1",
         "R / F": "L2 / R2",
@@ -915,14 +939,14 @@ TRANSLATIONS['es']["60 FPS (sem o limite do jogo)"] = "60 FPS (sin el límite de
 TRANSLATIONS['zh']["60 FPS (sem o limite do jogo)"] = "60 FPS（取消游戏限制）"
 TRANSLATIONS['ko']["60 FPS (sem o limite do jogo)"] = "60 FPS (게임 제한 해제)"
 TRANSLATIONS['ru']["60 FPS (sem o limite do jogo)"] = "60 FPS (без ограничения игры)"
-TRANSLATIONS['es']["Ilimitado (acima de 60)"] = "Ilimitado (más de 60)"
-TRANSLATIONS['zh']["Ilimitado (acima de 60)"] = "不限（高于 60）"
-TRANSLATIONS['ko']["Ilimitado (acima de 60)"] = "무제한 (60 이상)"
-TRANSLATIONS['ru']["Ilimitado (acima de 60)"] = "Без ограничения (выше 60)"
-TRANSLATIONS['es']["30: o limite do próprio jogo, como no PS4 (a física é feita para ele). 60: sem o limite do jogo, no máximo 60 (40 a 60 conforme a região, num processador rápido). Ilimitado: acima de 60 em telas rápidas. Sem o limite, algumas cenas podem se comportar diferente. No jogo, F7 liga e desliga o limite de 30 a qualquer momento."] = "30: el límite del propio juego, como en PS4 (su física está hecha para él). 60: sin el límite del juego, como máximo 60 (40 a 60 según la zona, con un procesador rápido). Ilimitado: más de 60 en pantallas rápidas. Sin el límite, algunas escenas pueden comportarse distinto. En el juego, F7 activa y desactiva el límite de 30 en cualquier momento."
-TRANSLATIONS['zh']["30: o limite do próprio jogo, como no PS4 (a física é feita para ele). 60: sem o limite do jogo, no máximo 60 (40 a 60 conforme a região, num processador rápido). Ilimitado: acima de 60 em telas rápidas. Sem o limite, algumas cenas podem se comportar diferente. No jogo, F7 liga e desliga o limite de 30 a qualquer momento."] = "30：游戏自身的限制，与 PS4 相同（物理效果按此设计）。60：取消游戏限制，最高 60（取决于区域，在快速处理器上为 40 到 60）。不限：在高刷新率屏幕上高于 60。取消限制后，某些场景的表现可能不同。游戏中可随时按 F7 开关 30 FPS 限制。"
-TRANSLATIONS['ko']["30: o limite do próprio jogo, como no PS4 (a física é feita para ele). 60: sem o limite do jogo, no máximo 60 (40 a 60 conforme a região, num processador rápido). Ilimitado: acima de 60 em telas rápidas. Sem o limite, algumas cenas podem se comportar diferente. No jogo, F7 liga e desliga o limite de 30 a qualquer momento."] = "30: 게임 자체 제한, PS4와 동일 (물리가 이에 맞춰져 있음). 60: 게임 제한 해제, 최대 60 (빠른 CPU에서 지역에 따라 40~60). 무제한: 빠른 화면에서 60 이상. 제한이 없으면 일부 장면이 다르게 동작할 수 있습니다. 게임 중 F7로 30 제한을 언제든지 켜고 끌 수 있습니다."
-TRANSLATIONS['ru']["30: o limite do próprio jogo, como no PS4 (a física é feita para ele). 60: sem o limite do jogo, no máximo 60 (40 a 60 conforme a região, num processador rápido). Ilimitado: acima de 60 em telas rápidas. Sem o limite, algumas cenas podem se comportar diferente. No jogo, F7 liga e desliga o limite de 30 a qualquer momento."] = "30: собственное ограничение игры, как на PS4 (под него сделана физика). 60: без ограничения игры, не больше 60 (от 40 до 60 в зависимости от места, на быстром процессоре). Без ограничения: выше 60 на быстрых экранах. Без ограничения некоторые сцены могут вести себя иначе. В игре F7 в любой момент включает и выключает ограничение 30."
+TRANSLATIONS['es']["Ilimitado (acima de 60; física instável)"] = "Ilimitado (más de 60; física inestable)"
+TRANSLATIONS['zh']["Ilimitado (acima de 60; física instável)"] = "不限（高于 60；物理不稳定）"
+TRANSLATIONS['ko']["Ilimitado (acima de 60; física instável)"] = "무제한 (60 이상; 물리 불안정)"
+TRANSLATIONS['ru']["Ilimitado (acima de 60; física instável)"] = "Без ограничения (выше 60; физика нестабильна)"
+TRANSLATIONS['es']["30: o limite do próprio jogo, como no PS4 (a física é feita para ele). 60: sem o limite do jogo, no máximo 60 (40 a 60 conforme a região, num processador rápido). Ilimitado: acima de 60 em telas rápidas. Acima de 60 a física de alguns colossos quebra (o 5º voa para o céu): use 60 ou a geração de quadros. No jogo, F7 liga e desliga o limite de 30 a qualquer momento."] = "30: el límite del propio juego, como en PS4 (su física está hecha para él). 60: sin el límite del juego, como máximo 60 (40 a 60 según la zona, con un procesador rápido). Ilimitado: más de 60 en pantallas rápidas. Por encima de 60 la física de algunos colosos falla (el 5.º sale volando al cielo): usa 60 o la generación de fotogramas. En el juego, F7 activa y desactiva el límite de 30 en cualquier momento."
+TRANSLATIONS['zh']["30: o limite do próprio jogo, como no PS4 (a física é feita para ele). 60: sem o limite do jogo, no máximo 60 (40 a 60 conforme a região, num processador rápido). Ilimitado: acima de 60 em telas rápidas. Acima de 60 a física de alguns colossos quebra (o 5º voa para o céu): use 60 ou a geração de quadros. No jogo, F7 liga e desliga o limite de 30 a qualquer momento."] = "30：游戏自身的限制，与 PS4 相同（物理效果按此设计）。60：取消游戏限制，最高 60（取决于区域，在快速处理器上为 40 到 60）。不限：在高刷新率屏幕上高于 60。高于 60 时部分巨像的物理会出错（第 5 只会飞上天）：请使用 60 或帧生成。游戏中可随时按 F7 开关 30 FPS 限制。"
+TRANSLATIONS['ko']["30: o limite do próprio jogo, como no PS4 (a física é feita para ele). 60: sem o limite do jogo, no máximo 60 (40 a 60 conforme a região, num processador rápido). Ilimitado: acima de 60 em telas rápidas. Acima de 60 a física de alguns colossos quebra (o 5º voa para o céu): use 60 ou a geração de quadros. No jogo, F7 liga e desliga o limite de 30 a qualquer momento."] = "30: 게임 자체 제한, PS4와 동일 (물리가 이에 맞춰져 있음). 60: 게임 제한 해제, 최대 60 (빠른 CPU에서 지역에 따라 40~60). 무제한: 빠른 화면에서 60 이상. 60을 넘으면 일부 거상의 물리가 깨집니다 (5번째 거상이 하늘로 날아감): 60 또는 프레임 생성을 사용하세요. 게임 중 F7로 30 제한을 언제든지 켜고 끌 수 있습니다."
+TRANSLATIONS['ru']["30: o limite do próprio jogo, como no PS4 (a física é feita para ele). 60: sem o limite do jogo, no máximo 60 (40 a 60 conforme a região, num processador rápido). Ilimitado: acima de 60 em telas rápidas. Acima de 60 a física de alguns colossos quebra (o 5º voa para o céu): use 60 ou a geração de quadros. No jogo, F7 liga e desliga o limite de 30 a qualquer momento."] = "30: собственное ограничение игры, как на PS4 (под него сделана физика). 60: без ограничения игры, не больше 60 (от 40 до 60 в зависимости от места, на быстром процессоре). Без ограничения: выше 60 на быстрых экранах. Выше 60 физика некоторых колоссов ломается (5-й улетает в небо): используйте 60 или генерацию кадров. В игре F7 в любой момент включает и выключает ограничение 30."
 TRANSLATIONS['es']["PlayStation (do jogo)"] = "PlayStation (los del juego)"
 TRANSLATIONS['zh']["PlayStation (do jogo)"] = "PlayStation（游戏原版）"
 TRANSLATIONS['ko']["PlayStation (do jogo)"] = "PlayStation (게임 기본)"

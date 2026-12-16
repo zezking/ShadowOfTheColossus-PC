@@ -9,6 +9,7 @@
 #include <cpuid.h>
 #include "runtime.h"
 #include "runtime_event.h"
+#include "runtime_render_window.h"
 #include "gpu/bbgpu.h"
 #include "gpu/sotc/sotc_patches.h"
 #if !defined(__x86_64__) || !defined(__GNUC__)
@@ -53,8 +54,8 @@ int vulkan_smoke(void);
 
 static void fail(const char *message) { fprintf(stderr, "ERROR: %s\n", message); exit(1); }
 /* The PS4's Jaguar CPU has BMI1/LZCNT/MOVBE and the game uses them (ANDN, BEXTR, TZCNT, ...); older
-   CPUs raise an illegal instruction or silently compute TZCNT/LZCNT wrong. sotc: on Windows the CPU
-   patches replace them (gpu/sotc/cpu_patches_bmi.inc, issue #49); elsewhere fail with a message. */
+   CPUs raise an illegal instruction or silently compute TZCNT/LZCNT wrong. sotc: the CPU patches
+   replace them (gpu/sotc/cpu_patches_bmi.inc, issue #49). */
 static int cpu_needs_bmi_emulation;
 static void require_cpu_features(void) {
     unsigned a, b, c, d;
@@ -76,16 +77,9 @@ static void require_cpu_features(void) {
     int lzcnt = __get_cpuid(0x80000001, &a, &b, &c, &d) && (c & 1u << 5);
     int movbe = __get_cpuid(1, &a, &b, &c, &d) && (c & 1u << 22);
     if (bmi1 && lzcnt && movbe) return;
-#ifdef _WIN32
     printf("CPU without%s%s%s: the game's uses of them are emulated\n",
            bmi1 ? "" : " BMI1", lzcnt ? "" : " LZCNT", movbe ? "" : " MOVBE");
     cpu_needs_bmi_emulation = 1;
-#else
-    char msg[160];
-    snprintf(msg, sizeof msg, "This CPU is not supported: it lacks%s%s%s (Intel Haswell / AMD Zen or newer is required).",
-             bmi1 ? "" : " BMI1", lzcnt ? "" : " LZCNT", movbe ? "" : " MOVBE");
-    fail(msg);
-#endif
 }
 static uint64_t read64(FILE *f) {
     unsigned char b[8];
@@ -257,7 +251,7 @@ static int prefer_native(const char *name, int bound) {
  *                        ending, 5 Nov.
  * Returns the image offset to resume at, 0 for any other fault. SOTC_FIX_NULL_OBJECTS=0 (or
  * SOTC_FIX_564D24=0) off. */
-static uintptr_t null_object_resume(uintptr_t at, uint64_t rax, uint64_t rcx, uint64_t r12, uint64_t r14) {
+static uintptr_t null_object_resume(uintptr_t at, uint64_t rax, uint64_t rcx, uint64_t rsi, uint64_t r12, uint64_t r14) {
     static int fix=-1;
     if (fix<0) {
         const char *v=getenv("SOTC_FIX_NULL_OBJECTS"), *w=getenv("SOTC_FIX_564D24");
@@ -277,6 +271,13 @@ static uintptr_t null_object_resume(uintptr_t at, uint64_t rax, uint64_t rcx, ui
      * normal path does). Logged below like the others, so the heap damage behind it stays visible
      * (SotC-Work, PR #464). */
     else if (rax==0 && rcx==0 && at==0x499cc) resume=0x499e0;
+    /* 0x494ab: the heap free (ends at 0x4954d), after joining the freed block with its free
+     * neighbours (0x495e0), reads the joined block's previous-block link (rsi = [rbx]) to see
+     * whether the heap's trailing pages can be returned; the link was zero (the header of the free
+     * block before it had been cleared). Issue #523, 2 Dec, 2 h 10 min on horseback (RTX 5070 Ti,
+     * heap guard on). Resumes at 0x49512, the path where nothing is returned: the block is still
+     * put in its free list, only the page trim is skipped. Same heap damage as 0x499cc. */
+    else if (rsi==0 && at==0x494ab) resume=0x49512;
     else resume=0;
     if (resume) {
         static long skipped;
@@ -1663,7 +1664,7 @@ static LONG vectored_fault_impl(EXCEPTION_POINTERS *info) {
     if (code==EXCEPTION_SINGLE_STEP && helper_single_step(info)) { fault_path=2; return EXCEPTION_CONTINUE_EXECUTION; }
     if (code==EXCEPTION_ACCESS_VIOLATION && image) {
         CONTEXT *c=info->ContextRecord;
-        const uintptr_t resume=null_object_resume((uintptr_t)c->Rip-(uintptr_t)image,c->Rax,c->Rcx,c->R12,c->R14);
+        const uintptr_t resume=null_object_resume((uintptr_t)c->Rip-(uintptr_t)image,c->Rax,c->Rcx,c->Rsi,c->R12,c->R14);
         if (resume) {
             c->Rip=(DWORD64)(uintptr_t)(image+resume);
             fault_path=3;
@@ -2095,7 +2096,7 @@ static void fault(int sig, siginfo_t *info, void *context) {
     if (sig == SIGSEGV && image) {
         greg_t *g = ((ucontext_t *)context)->uc_mcontext.gregs;
         const uintptr_t resume = null_object_resume((uintptr_t)g[REG_RIP] - (uintptr_t)image,
-                                                    (uint64_t)g[REG_RAX], (uint64_t)g[REG_RCX],
+                                                    (uint64_t)g[REG_RAX], (uint64_t)g[REG_RCX], (uint64_t)g[REG_RSI],
                                                     (uint64_t)g[REG_R12], (uint64_t)g[REG_R14]);
         if (resume) {
             g[REG_RIP] = (greg_t)(uintptr_t)(image + resume);
@@ -2279,6 +2280,86 @@ static void apply_patches(const char *path, Segment *segments, uint64_t ns, cons
     fclose(f);
     printf("Patches: %" PRIu64 " writes, %" PRIu64 " bytes applied, %" PRIu64 " pointers rebased\n",count,bytes,rebased);
 }
+/* sotc: an environment variable for the GPU library, read after this point. */
+static void set_env(const char *name, const char *value) {
+#ifdef _WIN32
+    _putenv_s(name, value ? value : "");
+#else
+    if (value) setenv(name, value, 1); else unsetenv(name);
+#endif
+}
+/* sotc: SOTC_OUTPUT_RES=window (the launcher's "Window" output): the game renders at the size of
+ * its window, read now that the window is open. scripts/sotc_modes.py --render window left the
+ * render size writes in render-sites.bin next to the patch file; they are filled in here as
+ * sotc_modes.py does for a fixed size (runtime_render_window.c), and the presenter, the sampler
+ * and the PS4 Pro switch see the window's sizes through SOTC_OUTPUT_RES, SOTC_RENDER_RES and
+ * SOTC_NEO. Above the table's pixel count the command line with the texture pool reserve at 0
+ * (cmdline-large.bin) replaces cmdline. */
+static void apply_render_window(const char *patch_file, Segment *segments, uint64_t ns, const Reloc *relocs,
+                                uint64_t nr, const char **cmdline) {
+    const char *output=getenv("SOTC_OUTPUT_RES");
+    if (!output || strcmp(output,"window")) return;
+    int32_t w=0, h=0;
+    if (!bbgpu_window_size(&w,&h)) fail("SOTC_OUTPUT_RES=window: no game window");
+    char size[32];
+    snprintf(size,sizeof(size),"%dx%d",(int)w,(int)h);
+    set_env("SOTC_OUTPUT_RES",size);
+    set_env("SOTC_RENDER_RES",NULL);
+    static char table_path[4096], large_path[4096];
+    const char *slash=patch_file ? strrchr(patch_file,'/') : NULL;
+#ifdef _WIN32
+    const char *backslash=patch_file ? strrchr(patch_file,'\\') : NULL;
+    if (backslash && (!slash || backslash>slash)) slash=backslash;
+#endif
+    const int dir=slash ? (int)(slash-patch_file+1) : 0;
+    snprintf(table_path,sizeof(table_path),"%.*srender-sites.bin",dir,patch_file ? patch_file : "");
+    snprintf(large_path,sizeof(large_path),"%.*scmdline-large.bin",dir,patch_file ? patch_file : "");
+    static RenderWindowTable table;
+    char error[512];
+    FILE *probe=fopen(table_path,"rb");
+    if (!probe) {
+        printf("SOTC window %s: no render size table (not EU 1.01 / US 1.00): the game keeps its own size\n",size);
+        return;
+    }
+    fclose(probe);
+    if (render_window_load(table_path,&table,error,sizeof(error))) fail(error);
+    const char *neo=getenv("SOTC_NEO");
+    if (neo && neo[0]=='1') {
+        if (!render_window_is_wide(&table,w,h)) {
+            printf("SOTC window %s: PS4 Pro mode keeps its own render sizes\n",size);
+            return;
+        }
+        set_env("SOTC_NEO","0"); /* the launcher's rule: a wider screen wins over PS4 Pro mode (#142) */
+        printf("SOTC window %s is wider than 16:9: PS4 Pro mode off (it renders 16:9 only)\n",size);
+    }
+    const char *scale_text=getenv("SOTC_RENDER_SCALE");
+    const double scale=scale_text && *scale_text ? atof(scale_text) : 1.0;
+    int rw=0, rh=0;
+    if (!render_window_size(&table,w,h,scale,&rw,&rh)) {
+        printf("SOTC window %s: the game's own render size\n",size);
+        return;
+    }
+    char render[32];
+    snprintf(render,sizeof(render),"%dx%d",rw,rh);
+    set_env("SOTC_RENDER_RES",render);
+    int aspect=0, vert_plus=0;
+    render_window_switches(&table,rw,rh,&aspect,&vert_plus);
+    static RenderWindowWrite writes[RENDER_WINDOW_MAX_SITES+1];
+    const size_t n=render_window_writes(&table,rw,rh,aspect,vert_plus,writes,RENDER_WINDOW_MAX_SITES+1);
+    uint64_t bytes=0;
+    for (size_t i=0;i<n;++i) {
+        if (!mapped(segments,ns,writes[i].offset,writes[i].size)) fail("render size write outside the image");
+        for (uint64_t r=0;r<nr;++r)
+            if (relocs[r].target<writes[i].offset+writes[i].size && writes[i].offset<relocs[r].target+8)
+                fail("render size write overlaps a relocation");
+        memcpy(image+writes[i].offset,writes[i].data,writes[i].size);
+        bytes+=writes[i].size;
+    }
+    FILE *large=(uint64_t)rw*(uint64_t)rh>table.low_mem_pixels ? fopen(large_path,"rb") : NULL;
+    if (large) { fclose(large); *cmdline=large_path; }
+    printf("SOTC window %s: render size %s%s%s, %zu writes, %" PRIu64 " bytes\n",size,render,
+           vert_plus ? ", Vert+" : aspect ? ", wide aspect" : "",large ? ", texture pool reserve 0" : "",n,bytes);
+}
 /* Restarts the game through run.sh (the settings menu: a new render resolution is a patch
  * applied at start). Descriptors are closed first so the old GPU device and its memory are
  * released before the new process opens its own. */
@@ -2409,6 +2490,8 @@ int main(int argc, char **argv) {
             runtime_savedata_configure(id);
         char title_id[16]="";
         if (sfo_value(sfo,"TITLE_ID",title_id,sizeof(title_id),NULL)) runtime_content_title(title_id);
+        /* sotc: trophies follow the saves' title (the EU and US releases keep their own). */
+        runtime_trophy_configure(app0, id[0] ? id : title_id);
     }
     bbgpu_register_kernel();
 #ifdef _WIN32
@@ -2624,6 +2707,7 @@ int main(int argc, char **argv) {
         _exit(0);
     }
     if (patch_file) apply_patches(patch_file, segments, ns, relocs, nr);
+    if (!cpu_only) apply_render_window(patch_file, segments, ns, relocs, nr, &sotc_cmdline);
     {   /* sotc: fps60game applied (EU 1.01 / US 1.00, scripts/sotc_modes.py): F7 sets the engine's own frame
          * rate target, the TargetFramesPerSeconds cvar (object 0x2eed7a0, value pointer at +0x60). */
         static const unsigned char fps60game[]={0xc7,0x45,0x84,0x01,0x00,0x00,0x00};
