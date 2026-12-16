@@ -34,7 +34,7 @@ static void setup(void) {
     delete_sem=GET(Delete,"R1Jvn8bSCW8");
     cancel_sem=GET(Cancel,"4DM06U2BNEY");
     assert(create && poll_sem && signal_sem && wait_sem && delete_sem && cancel_sem);
-    assert(!runtime_resolve("188x57JYp0g",0));
+    assert(runtime_resolve("188x57JYp0g",0)!=0);
     assert(!runtime_resolve("188x57JYp0g",1));
 }
 static void lifecycle(void) {
